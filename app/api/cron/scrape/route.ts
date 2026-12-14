@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { runAllScrapers } from '@/lib/scrapers'
 import { notifyTelegram } from '@/lib/notifications/telegram'
 import { notifyEmail, notifyFavoriteEmail } from '@/lib/notifications/email'
@@ -10,9 +11,16 @@ import { eq, inArray } from 'drizzle-orm'
 
 export const maxDuration = 300 // 5 min Vercel timeout
 
+function safeEqual(a: string, b: string) {
+  const ba = Buffer.from(a), bb = Buffer.from(b)
+  return ba.length === bb.length && timingSafeEqual(ba, bb)
+}
+
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  // Fail closed: without CRON_SECRET the endpoint stays locked ("Bearer undefined" would otherwise match).
+  const secret = process.env.CRON_SECRET ?? ''
+  const auth = req.headers.get('authorization') ?? ''
+  if (!secret || !safeEqual(auth, `Bearer ${secret}`)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
